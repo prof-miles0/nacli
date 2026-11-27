@@ -195,7 +195,7 @@ GRANT DELETE ON ${golbat}.spawnpoint TO ${to};            -- optional: deleting 
 
 -- Each Dragonite with a database in config.toml
 ${per((db) => `GRANT SELECT ON ${db}.account TO ${to};`)}
-${per((db) => `GRANT INSERT, DELETE ON ${db}.account TO ${to};`, "optional: moving accounts")}
+${per((db) => `GRANT INSERT, DELETE ON ${db}.account TO ${to};`, "optional: moving and deleting accounts")}
 ${per((db) => `GRANT UPDATE ON ${db}.account TO ${to};`, "optional: editing accounts")}
 
 -- What it has now
@@ -423,8 +423,8 @@ password = "..."`}</Code>
                 <td>
                   <C>INSERT, DELETE</C>
                 </td>
-                <td>Moving accounts between stacks (Accounts › Move)</td>
-                <td className="text-muted-foreground">Moving refuses, nothing changes</td>
+                <td>Moving accounts between stacks (Accounts › Move); deleting accounts needs only DELETE</td>
+                <td className="text-muted-foreground">Moving or deleting refuses, nothing changes</td>
               </tr>
               <tr>
                 <td>Each Dragonite</td>

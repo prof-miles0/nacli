@@ -345,15 +345,16 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
   const { stacks, colorOf, nameOf } = useStackColors();
   // One stack: every row would carry the same dot.
   const multi = stacks.length > 1;
-  // Ticked accounts, kept across pages and filters; only free ones, in stacks that can move them.
+  // Ticked accounts, kept across pages and filters; only free ones, in stacks whose
+  // database Nacli can reach: to delete them, or to move them with two such stacks.
   const movable = movableStacks(stacks);
-  const canMove = !inUse && movable.length > 1;
+  const canPick = !inUse && movable.length > 0;
   const [picked, setPicked] = useState<Map<string, PickedAccount>>(() => new Map());
   // An account opens in its modal only where Nacli can read its stack's database.
   const [open, setOpen] = useState<PickedAccount>();
   const readable = (a: DragoniteAccount) => movable.some((d) => d.id === a.stack);
   const keyOf = (a: { stack?: string; username: string }) => `${a.stack}\t${a.username}`;
-  const pickable = (a: DragoniteAccount) => canMove && !a.in_use && movable.some((d) => d.id === a.stack);
+  const pickable = (a: DragoniteAccount) => canPick && !a.in_use && movable.some((d) => d.id === a.stack);
   const togglePick = (list: DragoniteAccount[], on: boolean) =>
     setPicked((m) => {
       const n = new Map(m);
@@ -421,7 +422,7 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
   const data = list.data;
   const shownPickable = (data?.rows ?? []).filter(pickable);
   const allShown = shownPickable.length > 0 && shownPickable.every((a) => picked.has(keyOf(a)));
-  const cols = (multi ? 8 : 7) + (canMove ? 1 : 0);
+  const cols = (multi ? 8 : 7) + (canPick ? 1 : 0);
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -454,7 +455,7 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
           onClear={() => setPicked(new Map())}
         />
       ) : null}
-      {open ? <AccountModal stack={open.stack} username={open.username} onClose={() => setOpen(undefined)} /> : null}
+      {open ? <AccountModal stack={open.stack} username={open.username} nameOf={nameOf} onClose={() => setOpen(undefined)} /> : null}
       {list.error ? (
         <p className="text-sm text-red-300">{(list.error as Error).message}</p>
       ) : !data ? (
@@ -464,7 +465,7 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
           <Table>
             <thead>
               <tr>
-                {canMove ? (
+                {canPick ? (
                   <th className="w-8">
                     <input
                       type="checkbox"
@@ -502,7 +503,7 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
                 const st = accountStatus(a);
                 return (
                   <tr key={`${a.stack}:${a.username}`} className={cn(picked.has(keyOf(a)) && "bg-accent/40")}>
-                    {canMove ? (
+                    {canPick ? (
                       <td className="w-8">
                         {pickable(a) ? (
                           <input

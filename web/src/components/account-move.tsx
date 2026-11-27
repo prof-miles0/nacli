@@ -3,9 +3,10 @@
 // database to the other and both Dragonites reload their accounts.
 
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowRightLeft, X } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { AccountMoveResult, DragoniteInfo } from "@shared/types";
+import { DeleteAccountsModal } from "@/components/account-delete";
 import { FilterMenu } from "@/components/filter-menu";
 import { toast } from "@/components/toaster";
 import { Button, Input, Label, Modal, Spinner } from "@/components/ui";
@@ -62,7 +63,7 @@ function useMove(nameOf: (id: string) => string) {
   return { busy, run };
 }
 
-/** What can be done with the ticked accounts: move them to another stack. */
+/** What can be done with the ticked accounts: move them to another stack (with two or more), or delete them. */
 export function MoveBar({
   picked,
   stacks,
@@ -79,15 +80,16 @@ export function MoveBar({
   onClear: () => void;
 }) {
   const [to, setTo] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
   const { busy, run } = useMove(nameOf);
   const leaving = (id: string) => picked.filter((a) => a.stack !== id);
   const from = to ? [...new Set(leaving(to).map((a) => a.stack))] : [];
   return (
     <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-popover/95 px-3 py-2 text-sm shadow-lg backdrop-blur">
       <span className="font-medium tabular-nums">{fmt.int(picked.length)} selected</span>
-      <span className="mr-auto text-xs text-muted-foreground">Accounts in use when moving stay where they are.</span>
+      <span className="mr-auto text-xs text-muted-foreground">Accounts a worker takes meanwhile are left as they are.</span>
       {busy ? <Spinner className="size-4" /> : null}
-      {stacks.map((d) => {
+      {stacks.length < 2 ? null : stacks.map((d) => {
         const n = leaving(d.id).length;
         return (
           <Button key={d.id} size="sm" variant="outline" disabled={busy || !n} onClick={() => setTo(d.id)} title={n ? undefined : `All of them are in ${d.name}`}>
@@ -97,9 +99,14 @@ export function MoveBar({
           </Button>
         );
       })}
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => setDeleting(true)} className="text-red-400 hover:text-red-400">
+        <Trash2 />
+        Delete {fmt.int(picked.length)}
+      </Button>
       <Button size="sm" variant="ghost" onClick={onClear} aria-label="Clear selection">
         <X />
       </Button>
+      {deleting ? <DeleteAccountsModal accounts={picked} nameOf={nameOf} onClose={() => setDeleting(false)} onDone={onDone} /> : null}
       {to ? (
         <Modal
           open

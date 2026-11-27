@@ -495,6 +495,12 @@ export interface AccountMoveResult {
   reloads: { stack: string; error?: string }[];
 }
 
+export interface AccountDeleteResult {
+  results: { stack: string; deleted: number; inUse: number; missing: number; error?: string }[];
+  /** The Dragonites told to reload their accounts (those that lost some). */
+  reloads: { stack: string; error?: string }[];
+}
+
 export interface DragoniteAccountPage {
   total: number;
   pages: number;

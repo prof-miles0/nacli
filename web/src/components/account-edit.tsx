@@ -3,9 +3,10 @@
 // server), and a form to change what an admin may need to fix by hand.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, UserRound } from "lucide-react";
+import { KeyRound, Trash2, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import type { AccountChanges, AccountRow } from "@shared/types";
+import { DeleteAccountsModal } from "@/components/account-delete";
 import { SwitchRow } from "@/components/area-form";
 import { StackTag } from "@/components/stack-tag";
 import { toast } from "@/components/toaster";
@@ -89,12 +90,23 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** The account's modal: what Dragonite stores, and the form to change it (not while in use). */
-export function AccountModal({ stack, username, onClose }: { stack: string; username: string; onClose: () => void }) {
+export function AccountModal({
+  stack,
+  username,
+  nameOf,
+  onClose,
+}: {
+  stack: string;
+  username: string;
+  nameOf: (id: string) => string;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["account-one", stack, username], queryFn: () => endpoints.account(stack, username) });
   const a = q.data?.account;
   const [form, setForm] = useState<Form>();
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   useEffect(() => {
     if (a && !form) setForm(formOf(a));
   }, [a, form]);
@@ -137,6 +149,12 @@ export function AccountModal({ stack, username, onClose }: { stack: string; user
       description={locked ? "In use by a worker: it can be edited once it is let go." : "From the stack's Dragonite database."}
       footer={
         <>
+          {a && !locked ? (
+            <Button variant="ghost" disabled={busy} onClick={() => setDeleting(true)} className="mr-auto text-red-400 hover:text-red-400">
+              <Trash2 />
+              Delete
+            </Button>
+          ) : null}
           <Button variant="ghost" onClick={onClose}>
             {locked ? "Close" : "Cancel"}
           </Button>
@@ -149,6 +167,7 @@ export function AccountModal({ stack, username, onClose }: { stack: string; user
         </>
       }
     >
+      {deleting ? <DeleteAccountsModal accounts={[{ stack, username }]} nameOf={nameOf} onClose={() => setDeleting(false)} onDone={onClose} /> : null}
       {q.error ? (
         <p className="text-sm text-red-300">{(q.error as Error).message}</p>
       ) : !a || !form ? (

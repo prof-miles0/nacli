@@ -68,7 +68,7 @@ the server; the browser only ever talks to Nacli.
 
 | Page | What you can do |
 |---|---|
-| **Accounts** | Totals per stack and state, by level, and one searchable list across every stack, filtered by state, and the free accounts also by token and provider. Add one account or import a CSV. Move accounts to another stack: tick them, or pick how many available ones; their rows go from one Dragonite database to the other and both Dragonites reload their accounts (needs a `database` in both, and the grants below). With its stack's `database`, click a username to see everything Dragonite stores about it (never its password or token) and edit its level, provider, email, password, warn/suspended/banned/invalid flags, login ban and refresh token; not while a worker is using it. |
+| **Accounts** | Totals per stack and state, by level, and one searchable list across every stack, filtered by state, and the free accounts also by token and provider. Add one account or import a CSV. Move accounts to another stack: tick them, or pick how many available ones; their rows go from one Dragonite database to the other and both Dragonites reload their accounts (needs a `database` in both, and the grants below). Delete accounts the same way: tick them, or open one; Dragonite reloads its accounts afterwards (needs its `database` and `DELETE`). With its stack's `database`, click a username to see everything Dragonite stores about it (never its password or token) and edit its level, provider, email, password, warn/suspended/banned/invalid flags, login ban and refresh token; not while a worker is using it. |
 | **Areas** | Every area with its live workers. Create, view and edit them (with a map, routes from [Kōji](https://github.com/TurtIeSocks/Koji), every mode), enable or disable them, start or stop quests, and copy or move them between stacks. |
 | **Unbound Modes** | Level, Invasion and Scout modes: create, edit, delete and copy them; scout jobs on a map and the scout queue. |
 | **Proxies** | Every stack's proxies in one list: add one or import many, copy them to other stacks, enable, disable or delete them. |
@@ -283,7 +283,7 @@ To connect it:
    | Golbat | `pokemon_area_stats` | `SELECT` | Encounters page | No Encounters history |
    | Golbat | `spawnpoint` | `DELETE` | Deleting spawnpoints (Spawnpoints › Delete) | The delete tool refuses |
    | Each Dragonite | `account` | `SELECT` | DB pill, moving accounts, viewing one | The pill turns orange |
-   | Each Dragonite | `account` | `INSERT`, `DELETE` | Moving accounts between stacks (Accounts › Move) | Moving refuses, nothing changes |
+   | Each Dragonite | `account` | `INSERT`, `DELETE` | Moving accounts between stacks (Accounts › Move); deleting accounts needs only `DELETE` | Moving or deleting refuses, nothing changes |
    | Each Dragonite | `account` | `UPDATE` | Editing an account (click its username in Accounts) | Saving refuses, nothing changes |
 
    For example, with everything (leave out the lines you don't need), run as an administrator:
@@ -298,7 +298,7 @@ To connect it:
 
    -- Each Dragonite with a database
    GRANT SELECT ON dragonite_alpha.account TO 'nacli'@'%';
-   GRANT INSERT, DELETE ON dragonite_alpha.account TO 'nacli'@'%';      -- moving accounts
+   GRANT INSERT, DELETE ON dragonite_alpha.account TO 'nacli'@'%';      -- moving and deleting accounts
    GRANT UPDATE ON dragonite_alpha.account TO 'nacli'@'%';              -- editing accounts
 
    SHOW GRANTS FOR 'nacli'@'%';
@@ -436,7 +436,7 @@ flowchart LR
     N -- "API" --> D1 & D2
     N -- "status, actions" --> R1 & R2
     N -- "devices, statistics" --> G["Golbat"]
-    N -- "SQL: reads, and writes for deleting spawnpoints and moving accounts" --> M[("MariaDB<br/>(Golbat + Dragonite DBs)")]
+    N -- "SQL: reads, and writes for deleting spawnpoints and moving, editing or deleting accounts" --> M[("MariaDB<br/>(Golbat + Dragonite DBs)")]
     N -- "PromQL" --> V[("Zapdos<br/>(VictoriaMetrics)")]
     N -. "release checks" .-> GH["GitHub"]
 ```

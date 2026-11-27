@@ -9,6 +9,7 @@ import type {
   AccountImportResult,
   AccountChanges,
   AccountDetail,
+  AccountDeleteResult,
   AccountMoveResult,
   AccountRow,
   AccountOwner,
@@ -253,6 +254,8 @@ export const endpoints = {
   ) => api<AccountImportResult>(`/dragonite/${encodeURIComponent(stack)}/accounts/import`, { method: "POST", body: JSON.stringify(body) }),
   moveAccounts: (body: { to: string } & ({ accounts: { stack: string; username: string }[] } | { from: string; count: number })) =>
     api<AccountMoveResult>("/dragonite-accounts/move", { method: "POST", body: JSON.stringify(body) }),
+  deleteAccounts: (accounts: { stack: string; username: string }[]) =>
+    api<AccountDeleteResult>("/dragonite-accounts/delete", { method: "POST", body: JSON.stringify({ accounts }) }),
   accountDuplicates: () => api<AccountOwner[]>("/dragonite-accounts/duplicates"),
   discordTest: (name?: string) =>
     api<{ results: { name: string; error?: string }[] }>("/discord/test", { method: "POST", body: JSON.stringify({ name }) }),

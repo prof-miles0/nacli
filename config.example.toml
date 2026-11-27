@@ -127,7 +127,7 @@ zapdos_instance = "rotom-beta"
 #   GRANT SELECT ON golbat.pokemon_area_stats TO 'nacli'@'%';     -- Encounters
 #   GRANT DELETE ON golbat.spawnpoint TO 'nacli'@'%';             -- deleting spawnpoints
 #   GRANT SELECT ON dragonite_alpha.account TO 'nacli'@'%';       -- each Dragonite: DB pill, moving
-#   GRANT INSERT, DELETE ON dragonite_alpha.account TO 'nacli'@'%';  -- moving accounts
+#   GRANT INSERT, DELETE ON dragonite_alpha.account TO 'nacli'@'%';  -- moving and deleting accounts
 #   GRANT UPDATE ON dragonite_alpha.account TO 'nacli'@'%';       -- editing accounts
 # The Help page (user menu, top right) walks through every step.
 # [database]

@@ -45,7 +45,7 @@ import type {
   Tagged,
   Worker,
 } from "../shared/types.ts";
-import { type AccountState, type AccountToken, accountState, accountToken } from "../shared/types.ts";
+import { type AccountDeleteResult, type AccountState, type AccountToken, accountState, accountToken } from "../shared/types.ts";
 import {
   checkCredentials,
   clearFailedLogins,
@@ -129,7 +129,7 @@ import {
   spawnpointsIn,
 } from "./golbat-db.ts";
 import { closeDbPools, dbAccount, dbCheck, dbError, dbPool } from "./db.ts";
-import { accountUpdates, moveAccountRows, readAccount, updateAccount } from "./dragonite-db.ts";
+import { accountUpdates, deleteAccountRows, moveAccountRows, readAccount, updateAccount } from "./dragonite-db.ts";
 import { DiscordNotifier, type PostedProblem, type Problem } from "./discord.ts";
 import { type WatchedDevice, Watchdog } from "./watchdog.ts";
 import { type AlertInputs, computeAlerts } from "../shared/alerts.ts";
@@ -964,6 +964,68 @@ app.post("/api/dragonite-accounts/move", async (c) => {
         (reloads.length ? `; accounts reloaded in ${reloads.map((r) => `${r.stack}${r.error ? ` (failed: ${r.error})` : ""}`).join(", ")}` : ""),
     );
     return c.json({ results, reloads });
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 502);
+  }
+});
+
+/**
+ * Deletes accounts (stack and username, ticked in the list or the one open in
+ * its modal) from their stacks' databases, then those Dragonites reload their
+ * accounts. Accounts in use are left: Dragonite would write them back.
+ */
+app.post("/api/dragonite-accounts/delete", async (c) => {
+  const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!Array.isArray(b.accounts) || !b.accounts.length || b.accounts.length > ACCOUNT_IMPORT_MAX) {
+    return c.json({ error: `send between 1 and ${ACCOUNT_IMPORT_MAX} accounts` }, 400);
+  }
+  const byStack = new Map<string, string[]>();
+  for (const raw of b.accounts as Record<string, unknown>[]) {
+    const username = accountText(raw?.username, 128);
+    if (!username || typeof raw.stack !== "string") return c.json({ error: "each account needs its stack and username" }, 400);
+    byStack.set(raw.stack, [...(byStack.get(raw.stack) ?? []), username]);
+  }
+  const stacks = [...byStack.keys()].map(movable);
+  if (stacks.some((d) => !d)) return c.json({ error: "every stack needs its API and a database" }, 400);
+
+  try {
+    const results: AccountDeleteResult["results"] = [];
+    for (const d of stacks as NonNullable<(typeof stacks)[number]>[]) {
+      // What Dragonite holds now, not what was cached: an account picked a moment ago is left.
+      forgetAccounts(d.id);
+      const now = new Map((await allAccountsOf(d)).map((a) => [a.username.toLowerCase(), a]));
+      const wanted = byStack.get(d.id)!;
+      const busy = wanted.filter((u) => now.get(u.toLowerCase())?.in_use);
+      const free = wanted.filter((u) => !now.get(u.toLowerCase())?.in_use);
+      try {
+        const r = free.length ? await deleteAccountRows(cfg.database!, d.database, free) : { deleted: [], missing: [] };
+        results.push({ stack: d.id, deleted: r.deleted.length, inUse: busy.length, missing: r.missing.length });
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        const error =
+          code === "ER_TABLEACCESS_DENIED_ERROR" || code === "ER_DBACCESS_DENIED_ERROR"
+            ? `the [database] user cannot delete accounts in "${d.database}" (needs DELETE on its account table)`
+            : dbError(e, d.database, "Dragonite");
+        results.push({ stack: d.id, deleted: 0, inUse: busy.length, missing: 0, error });
+      }
+    }
+    const reloads: AccountDeleteResult["reloads"] = [];
+    for (const r of results.filter((x) => x.deleted)) {
+      const d = cfg.dragonite.find((x) => x.id === r.stack)!;
+      try {
+        await dragoniteControl(d, "reload-accounts", cfg.requestTimeoutMs);
+        reloads.push({ stack: d.id });
+      } catch (e) {
+        reloads.push({ stack: d.id, error: (e as Error).message });
+      }
+    }
+    for (const d of stacks) forgetAccounts(d!.id);
+    console.log(
+      `[dragonite] ${c.get("user")} deletes accounts: ` +
+        results.map((r) => `${r.stack} ${r.error ? `failed (${r.error})` : `${r.deleted} deleted, ${r.inUse} in use, ${r.missing} gone`}`).join("; ") +
+        (reloads.length ? `; accounts reloaded in ${reloads.map((r) => `${r.stack}${r.error ? ` (failed: ${r.error})` : ""}`).join(", ")}` : ""),
+    );
+    return c.json({ results, reloads } satisfies AccountDeleteResult);
   } catch (e) {
     return c.json({ error: (e as Error).message }, 502);
   }

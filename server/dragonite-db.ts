@@ -75,6 +75,28 @@ export async function moveAccountRows(db: DatabaseConfig, from: string, to: stri
   }
 }
 
+/** Deletes accounts from one Dragonite database: all or none of them. */
+export async function deleteAccountRows(db: DatabaseConfig, database: string, usernames: string[]): Promise<{ deleted: string[]; missing: string[] }> {
+  const conn = await dbPool(db, database).getConnection();
+  try {
+    await conn.beginTransaction();
+    const here = new Map<string, string>();
+    for (const part of chunks(usernames)) {
+      const [a] = await conn.query<RowDataPacket[]>("SELECT username FROM account WHERE username IN (?) FOR UPDATE", [part]);
+      for (const r of a) here.set(String(r.username).toLowerCase(), String(r.username));
+    }
+    const deleted = [...here.values()];
+    for (const part of chunks(deleted)) await conn.query("DELETE FROM account WHERE username IN (?)", [part]);
+    await conn.commit();
+    return { deleted, missing: usernames.filter((u) => !here.has(u.toLowerCase())) };
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
 /** The columns read as they are; the flags come back as booleans. */
 const PLAIN = [
   "username", "email", "provider", "level", "warn_expiration", "auth_banned", "ar_ban_state", "ar_ban_last_checked",
