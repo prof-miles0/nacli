@@ -149,6 +149,23 @@ export function accountUpdates(body: Record<string, unknown>): { set: Record<str
         if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 4_294_967_295) return { error: "invalid warning expiry" };
         set.warn_expiration = v;
         break;
+      case "last_selected":
+      case "last_released":
+      case "next_available_time":
+      case "last_disabled":
+      case "ar_ban_last_checked":
+        // Nullable signed INT columns in Dragonite: null clears them.
+        if (v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 2_147_483_647)) return { error: `invalid ${k.replace(/_/g, " ")}` };
+        set[k] = v;
+        break;
+      case "consecutive_disable_count":
+        if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 65_535) return { error: "the disables in a row must be a whole number from 0 to 65535" };
+        set[k] = v;
+        break;
+      case "ar_ban_state":
+        if (v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 255)) return { error: "the AR ban state must be a whole number from 0 to 255" };
+        set[k] = v;
+        break;
       case "warn":
       case "suspended":
       case "banned":

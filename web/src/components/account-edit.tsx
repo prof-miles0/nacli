@@ -3,7 +3,7 @@
 // server), and a form to change what an admin may need to fix by hand.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Trash2, UserRound } from "lucide-react";
+import { KeyRound, Trash2, UserRound, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import type { AccountChanges, AccountRow } from "@shared/types";
 import { DeleteAccountsModal } from "@/components/account-delete";
@@ -46,7 +46,27 @@ interface Form {
   clearAuthBan: boolean;
   clearToken: boolean;
   password: string;
+  /** The times Dragonite keeps (datetime-local values, "" for none) and its counters. */
+  times: Record<TimeColumn, string>;
+  disables: string;
+  arBanState: string;
 }
+
+/** The time columns the lower box shows, in its order, with their labels. */
+const TIMES = [
+  ["last_selected", "Last used"],
+  ["last_released", "Released"],
+  ["next_available_time", "Next available"],
+  ["last_disabled", "Last disabled"],
+  ["ar_ban_last_checked", "AR ban checked"],
+] as const;
+type TimeColumn = (typeof TIMES)[number][0];
+
+/** A whole number within 0..max, or NaN. */
+const whole = (v: string, max: number) => {
+  const n = Number(v);
+  return v.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= max ? n : Number.NaN;
+};
 
 const formOf = (a: AccountRow): Form => ({
   email: a.email ?? "",
@@ -60,6 +80,9 @@ const formOf = (a: AccountRow): Form => ({
   clearAuthBan: false,
   clearToken: false,
   password: "",
+  times: Object.fromEntries(TIMES.map(([c]) => [c, toLocal(a[c])])) as Record<TimeColumn, string>,
+  disables: String(a.consecutive_disable_count ?? 0),
+  arBanState: a.ar_ban_state == null ? "" : String(a.ar_ban_state),
 });
 
 /** Only what differs from the account as it was read. */
@@ -77,15 +100,21 @@ function changesOf(a: AccountRow, f: Form): AccountChanges {
   if (f.clearAuthBan) c.clear_auth_ban = true;
   if (f.clearToken) c.clear_refresh_token = true;
   if (f.password) c.password = f.password;
+  // Dragonite's time columns and AR ban state are nullable: emptied, they are cleared.
+  for (const [col] of TIMES) if (f.times[col] !== toLocal(a[col])) c[col] = f.times[col] ? fromLocal(f.times[col]) : null;
+  if (whole(f.disables, 65_535) !== (a.consecutive_disable_count ?? 0)) c.consecutive_disable_count = whole(f.disables, 65_535);
+  if (f.arBanState.trim() !== String(a.ar_ban_state ?? "")) c.ar_ban_state = f.arBanState.trim() ? whole(f.arBanState, 255) : null;
   return c;
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** One field of the lower box: its label, the input and a line under it (what it holds now). */
+function Fact({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <label className="flex min-w-0 flex-col gap-1">
       <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
-      <span className="text-sm tabular-nums">{children}</span>
-    </div>
+      <div className="flex items-center gap-1">{children}</div>
+      <span className="truncate text-[11px] text-muted-foreground tabular-nums">{hint ?? "\u00a0"}</span>
+    </label>
   );
 }
 
@@ -114,6 +143,9 @@ export function AccountModal({
   const changes = a && form ? changesOf(a, form) : {};
   const level = Number(form?.level);
   const invalidLevel = !Number.isInteger(level) || level < 0 || level > 80;
+  const invalidDisables = !!form && Number.isNaN(whole(form.disables, 65_535));
+  const invalidArBan = !!form && form.arBanState.trim() !== "" && Number.isNaN(whole(form.arBanState, 255));
+  const setTime = (col: TimeColumn, v: string) => setForm((f) => (f ? { ...f, times: { ...f.times, [col]: v } } : f));
   const locked = !!q.data?.inUse;
 
   const save = async () => {
@@ -159,7 +191,7 @@ export function AccountModal({
             {locked ? "Close" : "Cancel"}
           </Button>
           {locked ? null : (
-            <Button disabled={busy || !Object.keys(changes).length || invalidLevel} onClick={save}>
+            <Button disabled={busy || !Object.keys(changes).length || invalidLevel || invalidDisables || invalidArBan} onClick={save}>
               {busy ? <Spinner className="size-4" /> : null}
               Save
             </Button>
@@ -246,13 +278,31 @@ export function AccountModal({
             </div>
           </section>
 
-          <section className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-3">
-            <Fact label="Last used">{when(a.last_selected)}</Fact>
-            <Fact label="Released">{when(a.last_released)}</Fact>
-            <Fact label="Next available">{when(a.next_available_time)}</Fact>
-            <Fact label="Last disabled">{when(a.last_disabled)}</Fact>
-            <Fact label="Disables in a row">{a.consecutive_disable_count ?? 0}</Fact>
-            <Fact label="AR ban check">{a.ar_ban_last_checked ? `${a.ar_ban_state ?? "?"} · ${when(a.ar_ban_last_checked)}` : "—"}</Fact>
+          <section className="grid gap-x-4 gap-y-2 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {TIMES.map(([col, label]) => (
+              <Fact key={col} label={label} hint={form.times[col] === toLocal(a[col]) ? when(a[col]) : form.times[col] ? undefined : "Cleared"}>
+                <Input type="datetime-local" value={form.times[col]} onChange={(e) => setTime(col, e.target.value)} className="h-8 text-xs" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  type="button"
+                  title="Clear"
+                  aria-label={`Clear ${label}`}
+                  onClick={() => setTime(col, "")}
+                  className={cn("size-8 shrink-0", !form.times[col] && "invisible")}
+                >
+                  <X />
+                </Button>
+              </Fact>
+            ))}
+            <Fact label="Disables in a row">
+              <Input type="number" min={0} max={65535} value={form.disables} onChange={(e) => set("disables", e.target.value)} className={cn("h-8 text-xs", invalidDisables && "border-red-500/60")} />
+              <span className="size-8 shrink-0" aria-hidden />
+            </Fact>
+            <Fact label="AR ban state" hint="As Dragonite stores it">
+              <Input type="number" min={0} max={255} value={form.arBanState} placeholder="none" onChange={(e) => set("arBanState", e.target.value)} className={cn("h-8 text-xs", invalidArBan && "border-red-500/60")} />
+              <span className="size-8 shrink-0" aria-hidden />
+            </Fact>
           </section>
         </fieldset>
       )}

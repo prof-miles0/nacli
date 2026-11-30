@@ -475,6 +475,14 @@ export interface AccountChanges {
   suspended?: boolean;
   banned?: boolean;
   invalid?: boolean;
+  /** Unix seconds; null clears it. */
+  last_selected?: number | null;
+  last_released?: number | null;
+  next_available_time?: number | null;
+  last_disabled?: number | null;
+  ar_ban_last_checked?: number | null;
+  consecutive_disable_count?: number;
+  ar_ban_state?: number | null;
   /** Only to lift it: Dragonite sets it when a login is refused. */
   clear_auth_ban?: true;
   /** Dragonite logs in again with the password and stores a new one. */
