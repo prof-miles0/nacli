@@ -1125,8 +1125,7 @@ app.get("/api/dragonite-accounts/levels", async (c) => {
 
 app.get("/api/dragonite-accounts", async (c) => {
   const q = (k: string) => c.req.query(k);
-  const only = q("stack");
-  const list = accountApis().filter((d) => !only || d.id === only);
+  const list = accountApis();
   if (!list.length) return c.json({ error: "no [stack.dragonite] has a url" }, 404);
   const sortBy = [...ACCOUNT_SORTS, "stack"].includes(q("sort_by") ?? "") ? q("sort_by")! : "username";
   const desc = q("order") === "desc";
@@ -1138,9 +1137,10 @@ app.get("/api/dragonite-accounts", async (c) => {
     if (needle) rows = rows.filter((a) => a.username.toLowerCase().includes(needle));
     // ?in_use=true|false: the accounts a worker is using now, or the rest.
     if (q("in_use") === "true" || q("in_use") === "false") rows = rows.filter((a) => a.in_use === (q("in_use") === "true"));
-    // ?status=banned|…, ?token=valid|none, ?provider=ptc|…: one value each. Each
-    // filter's counts have the other filters applied, so they add up to what it shows.
+    // ?stack=<id>, ?status=banned|…, ?token=valid|none, ?provider=ptc|…: one value each.
+    // Each filter's counts have the other filters applied, so they add up to what it shows.
     const facets = {
+      stack: (a: DragoniteAccount) => a.stack ?? "",
       status: accountState,
       token: accountToken,
       provider: (a: DragoniteAccount) => String(a.provider ?? "").toLowerCase(),
@@ -1154,6 +1154,7 @@ app.get("/api/dragonite-accounts", async (c) => {
       for (const a of rows) if (fits(a, k)) out[facets[k](a)] = (out[facets[k](a)] ?? 0) + 1;
       return out;
     };
+    const stacks = counts("stack");
     const states = counts("status") as Partial<Record<AccountState, number>>;
     const tokens = counts("token") as Partial<Record<AccountToken, number>>;
     const providers = counts("provider");
@@ -1171,6 +1172,7 @@ app.get("/api/dragonite-accounts", async (c) => {
       total: rows.length,
       pages: Math.max(1, Math.ceil(rows.length / perPage)),
       rows: rows.slice(page * perPage, (page + 1) * perPage),
+      stacks,
       states,
       tokens,
       providers,

@@ -513,6 +513,8 @@ export interface DragoniteAccountPage {
   total: number;
   pages: number;
   rows: DragoniteAccount[];
+  /** How many of the listed accounts each stack has, with every filter but ?stack= applied. */
+  stacks?: Record<string, number>;
   /** How many of the listed accounts are in each state, with every filter but ?status= applied. */
   states?: Partial<Record<AccountState, number>>;
   /** The same for ?token= ("valid" or "none") … */

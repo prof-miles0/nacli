@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowDown, ArrowRightLeft, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, KeyRound, LogIn, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRightLeft, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, KeyRound, LogIn, Plus, Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type AccountCounts, type AccountLevelCounts, type AccountState, type AccountToken, accountState, type DragoniteAccount, type DragoniteInfo } from "@shared/types";
 import { AccountModal } from "@/components/account-edit";
@@ -327,6 +327,33 @@ function ProviderFilter({ value, counts, onChange }: { value: string; counts?: R
   );
 }
 
+/** The stack (instance) the accounts belong to, each in its colour; only with more than one. */
+function StackFilter({
+  value,
+  counts,
+  stacks,
+  colorOf,
+  onChange,
+}: {
+  value: string;
+  counts?: Record<string, number>;
+  stacks: DragoniteInfo[];
+  colorOf: (id: string) => string;
+  onChange: (v: string) => void;
+}) {
+  if (stacks.length < 2) return null;
+  return (
+    <FilterMenu
+      label="Instance"
+      allLabel="All instances"
+      icon={Server}
+      value={value}
+      onChange={onChange}
+      options={stacks.map((d) => ({ value: d.id, label: d.name, color: colorOf(d.id), count: counts?.[d.id] ?? 0 }))}
+    />
+  );
+}
+
 const SORTS = [
   { key: "username", label: "Username" },
   { key: "level", label: "Level" },
@@ -374,6 +401,7 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
   const [status, setStatus] = useState("");
   const [token, setToken] = useState("");
   const [provider, setProvider] = useState("");
+  const [stack, setStack] = useState("");
   // Search as you type, but only ask Dragonite once typing pauses.
   useEffect(() => {
     const t = setTimeout(() => {
@@ -385,8 +413,8 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
 
   const perPage = 10;
   const list = useQuery({
-    queryKey: ["accounts-all", inUse, page, sortBy, order, q, status, token, provider],
-    queryFn: () => endpoints.allAccounts({ page, perPage, sortBy, order, q, inUse, status, token, provider }),
+    queryKey: ["accounts-all", inUse, page, sortBy, order, q, stack, status, token, provider],
+    queryFn: () => endpoints.allAccounts({ page, perPage, sortBy, order, q, stack, inUse, status, token, provider }),
     placeholderData: keepPreviousData,
     refetchInterval: 15_000,
   });
@@ -435,6 +463,7 @@ function AccountsTable({ inUse, title }: { inUse: boolean; title: string }) {
           <div className="min-w-0 flex-1 sm:flex-none">
             <SearchBox value={search} onChange={setSearch} placeholder="Search username…" />
           </div>
+          <StackFilter value={stack} counts={data?.stacks} stacks={stacks} colorOf={colorOf} onChange={(v) => (setStack(v), setPage(0))} />
           <StateFilter value={status} counts={data?.states} onChange={(v) => (setStatus(v), setPage(0))} />
           {/* Token and provider: for picking which free accounts to fix or move. */}
           {!inUse ? (
