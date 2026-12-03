@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpCircle, ChevronDown, CircleHelp, OctagonAlert } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { type Alert, computeAlerts } from "@shared/alerts";
 import { endpoints } from "@/lib/api";
-import { useAppInfo } from "@/lib/state";
+import { useAppInfo, useInstanceColor } from "@/lib/state";
 import { cn } from "@/lib/utils";
 
 /**
@@ -57,6 +57,49 @@ export function useAlerts(): Alert[] {
 
 const SHOWN = 3;
 
+/**
+ * A stack's colour by its name, as alerts carry it: its Dragonite's Rotom, or
+ * the Rotom of that name (a stack with no Dragonite).
+ */
+export function useStackColorByName() {
+  const { data: app } = useAppInfo();
+  const color = useInstanceColor();
+  return (name: string) => {
+    const rotom = app?.dragonite.find((d) => d.name === name)?.rotom ?? app?.instances.find((i) => i.name === name)?.id;
+    return rotom ? color(rotom) : "var(--muted-foreground)";
+  };
+}
+
+/** The stack an alert is about, as a pill in its colour. */
+export function StackChip({ name, children }: { name: string; children?: ReactNode }) {
+  const colorOf = useStackColorByName();
+  const c = colorOf(name);
+  return (
+    <span
+      className="inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 self-start rounded-full border px-2 text-[11px] font-semibold"
+      style={{ borderColor: `color-mix(in oklab, ${c} 55%, transparent)`, background: `color-mix(in oklab, ${c} 18%, transparent)` }}
+    >
+      <span className="size-2 shrink-0 rounded-full" style={{ background: c }} aria-hidden />
+      <span className="truncate">{children ?? name}</span>
+    </span>
+  );
+}
+
+/** "Dragonite Exeggcute" under Exeggcute's heading is just "Dragonite". */
+const subjectIn = (a: Alert) => (a.stack && a.subject.endsWith(` ${a.stack}`) ? a.subject.slice(0, -a.stack.length - 1) : a.subject);
+
+/** The alerts by stack, in the order their first (worst) alert comes; those of no stack last. */
+function byStack(alerts: Alert[]) {
+  const groups = new Map<string, Alert[]>();
+  for (const a of alerts) {
+    const k = a.stack ?? "";
+    groups.set(k, [...(groups.get(k) ?? []), a]);
+  }
+  const none = groups.get("");
+  groups.delete("");
+  return [...groups, ...(none ? ([["", none]] as const) : [])];
+}
+
 /** How many problems there are, beside Status in the sidebar: the alerts live on that page. */
 export function AlertCount() {
   const alerts = useAlerts();
@@ -107,6 +150,9 @@ export function UpdateCount() {
 /** Alarm box at the top of Status; absent while everything works. */
 export function AlertsBar() {
   const alerts = useAlerts();
+  const { data: app } = useAppInfo();
+  // With a single stack every alert is about it: no headings.
+  const multi = new Set([...(app?.dragonite ?? []), ...(app?.instances ?? [])].map((x) => x.name)).size > 1;
   const [expanded, setExpanded] = useState(false);
   if (!alerts.length) return null;
   const critical = alerts.some((a) => a.level === "critical");
@@ -126,32 +172,45 @@ export function AlertsBar() {
         <div className={cn("text-sm font-semibold", critical ? "text-red-300" : "text-amber-300")}>
           {alerts.length === 1 ? "Something's wrong" : `${alerts.length} problems`}
         </div>
-        <ul className="flex flex-col gap-1 text-sm">
-          {list.map((a) => (
-            <li key={a.key} className="flex min-w-0 items-start gap-2">
-              <span
-                className={cn(
-                  "mt-1.5 size-1.5 shrink-0 rounded-full",
-                  a.level === "critical" ? "animate-pulse bg-red-500" : "bg-amber-500",
-                )}
-              />
-              <span className="min-w-0">
-                <Link to={a.to} className="hover:underline">
-                  <b className="font-medium">{a.subject}</b> <span className="text-muted-foreground">{a.text}</span>
-                </Link>
-                {a.help ? (
-                  <Link
-                    to={`/help#${a.help}`}
-                    className="ml-2 inline-flex items-center gap-0.5 align-baseline text-xs font-medium whitespace-nowrap text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                  >
-                    <CircleHelp className="size-3 self-center" />
-                    Help
-                  </Link>
-                ) : null}
-              </span>
-            </li>
+        <div className="flex flex-col gap-2.5 text-sm">
+          {byStack(list).map(([stack, group]) => (
+            <div key={stack || "-"} className="flex flex-col gap-1">
+              {multi ? (
+                stack ? (
+                  <StackChip name={stack} />
+                ) : (
+                  <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">General</span>
+                )
+              ) : null}
+              <ul className={cn("flex flex-col gap-1", multi && "pl-1")}>
+                {group.map((a) => (
+                  <li key={a.key} className="flex min-w-0 items-start gap-2">
+                    <span
+                      className={cn(
+                        "mt-1.5 size-1.5 shrink-0 rounded-full",
+                        a.level === "critical" ? "animate-pulse bg-red-500" : "bg-amber-500",
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <Link to={a.to} className="hover:underline">
+                        <b className="font-medium">{multi ? subjectIn(a) : a.subject}</b> <span className="text-muted-foreground">{a.text}</span>
+                      </Link>
+                      {a.help ? (
+                        <Link
+                          to={`/help#${a.help}`}
+                          className="ml-2 inline-flex items-center gap-0.5 align-baseline text-xs font-medium whitespace-nowrap text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                        >
+                          <CircleHelp className="size-3 self-center" />
+                          Help
+                        </Link>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
         {alerts.length > SHOWN ? (
           <button
             type="button"

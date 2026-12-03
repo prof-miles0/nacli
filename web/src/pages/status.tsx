@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpCircle, CheckCircle2, CircleAlert, CirclePause, CircleX, Gauge, Group, type LucideIcon, MemoryStick, RefreshCw, Router, TrafficCone, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { DragoniteStatus, InstanceInfo, SystemStatus } from "@shared/types";
-import { AlertsBar } from "@/components/alerts";
+import { AlertsBar, StackChip } from "@/components/alerts";
 import { OneLine } from "@/components/one-line";
 import { toast } from "@/components/toaster";
 import { Button, Card, HoverCard, Input, Label, Modal, Spinner } from "@/components/ui";
@@ -51,11 +51,11 @@ function Banners({ data }: { data: SystemStatus }) {
   const items: { key: string; level: Level; text: ReactNode }[] = [];
   for (const d of data.dragonite) {
     if (!d.reachable) {
-      items.push({ key: `down:${d.id}`, level: "error", text: <><b>Dragonite {d.name}</b> isn't answering{d.error ? `: ${d.error}` : ""}</> });
+      items.push({ key: `down:${d.id}`, level: "error", text: <><StackChip name={d.name} /> <b>Dragonite</b> isn't answering{d.error ? `: ${d.error}` : ""}</> });
       continue;
     }
     // A degraded rate limit is in the alert box at the top of this page (and in its card below).
-    if (d.hasKoji === false) items.push({ key: `koji:${d.id}`, level: "warn", text: <><b>{d.name}</b>: Kōji is not configured — routes and geofences may be stale.</> });
+    if (d.hasKoji === false) items.push({ key: `koji:${d.id}`, level: "warn", text: <><StackChip name={d.name} /> <b>Dragonite</b>: Kōji is not configured — routes and geofences may be stale.</> });
     const lost = Object.entries(d.golbat?.discarded ?? {}).filter(([, n]) => n > 0);
     if (lost.length) {
       items.push({
@@ -63,7 +63,7 @@ function Banners({ data }: { data: SystemStatus }) {
         level: "warn",
         text: (
           <>
-            <b>{d.name}</b> is discarding data for Golbat: {lost.map(([k, n]) => `${fmt.int(n)} ${k.replaceAll("_", " ")}`).join(", ")} in the last 15 min.
+            <StackChip name={d.name} /> <b>Dragonite</b> is discarding data for Golbat: {lost.map(([k, n]) => `${fmt.int(n)} ${k.replaceAll("_", " ")}`).join(", ")} in the last 15 min.
           </>
         ),
       });
